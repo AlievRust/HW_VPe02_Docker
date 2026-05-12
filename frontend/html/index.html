@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flask Monitor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 1.8rem;
+      margin-bottom: 2rem;
+      color: #38bdf8;
+      letter-spacing: 0.05em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.5rem;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      margin-bottom: 1rem;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .badge-ok   { background: #14532d; color: #4ade80; }
+    .badge-err  { background: #7f1d1d; color: #f87171; }
+    .badge-idle { background: #1e3a5f; color: #93c5fd; }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.4rem 0;
+      border-bottom: 1px solid #334155;
+      font-size: 0.9rem;
+    }
+    .info-row:last-child { border-bottom: none; }
+    .info-row span:first-child { color: #94a3b8; }
+
+    .calc-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .calc-form .row {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .calc-form input[type="number"] {
+      flex: 1;
+      min-width: 0;
+      width: 0;
+      padding: 0.5rem 0.75rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 1rem;
+    }
+    .calc-form input[type="number"]:focus {
+      outline: none;
+      border-color: #38bdf8;
+    }
+    .calc-form .btns {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .btn {
+      flex: 1;
+      padding: 0.5rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn-multiply { background: #0369a1; color: #fff; }
+    .btn-divide   { background: #7c3aed; color: #fff; }
+
+    .result-box {
+      background: #0f172a;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      min-height: 2.5rem;
+      font-size: 1.1rem;
+      text-align: center;
+      color: #f0f9ff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .log {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .log-entry {
+      font-size: 0.8rem;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #94a3b8;
+      font-family: monospace;
+    }
+    .log-entry.ok  { color: #4ade80; }
+    .log-entry.err { color: #f87171; }
+
+    .refresh-btn {
+      width: 100%;
+      margin-top: 0.75rem;
+      padding: 0.45rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #94a3b8;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .refresh-btn:hover { border-color: #38bdf8; color: #38bdf8; }
+
+    .timestamp { color: #64748b; font-size: 0.78rem; text-align: right; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Flask Monitor</h1>
+  <div class="grid">
+
+    <!-- Health -->
+    <div class="card">
+      <h2>Health</h2>
+      <div style="display:flex; align-items:center; gap:1rem; margin-bottom:0.75rem;">
+        <span id="health-badge" class="badge badge-idle">—</span>
+        <span id="health-ts" class="timestamp"></span>
+      </div>
+      <button class="refresh-btn" onclick="fetchHealth()">Обновить</button>
+    </div>
+
+    <!-- Info -->
+    <div class="card">
+      <h2>Container Info</h2>
+      <div id="info-rows">
+        <div class="info-row"><span>hostname</span><span>—</span></div>
+        <div class="info-row"><span>environment</span><span>—</span></div>
+        <div class="info-row"><span>python</span><span>—</span></div>
+      </div>
+      <button class="refresh-btn" onclick="fetchInfo()">Обновить</button>
+    </div>
+
+    <!-- Calculator -->
+    <div class="card">
+      <h2>Калькулятор</h2>
+      <div class="calc-form">
+        <div class="row">
+          <input id="num-a" type="number" placeholder="a" value="10" />
+          <input id="num-b" type="number" placeholder="b" value="3" />
+        </div>
+        <div class="btns">
+          <button class="btn btn-multiply" onclick="calculate('multiply')">a × b</button>
+          <button class="btn btn-divide"   onclick="calculate('divide')">a ÷ b</button>
+        </div>
+        <div class="result-box" id="calc-result">—</div>
+      </div>
+    </div>
+
+    <!-- Request log -->
+    <div class="card">
+      <h2>Лог запросов</h2>
+      <div class="log" id="log"></div>
+      <button class="refresh-btn" onclick="clearLog()">Очистить</button>
+    </div>
+
+  </div>
+
+  <script>
+    const API = '/api';
+
+    function addLog(text, ok = true) {
+      const el = document.createElement('div');
+      el.className = 'log-entry ' + (ok ? 'ok' : 'err');
+      el.textContent = new Date().toLocaleTimeString() + '  ' + text;
+      const log = document.getElementById('log');
+      log.prepend(el);
+    }
+
+    function clearLog() {
+      document.getElementById('log').innerHTML = '';
+    }
+
+    async function fetchHealth() {
+      try {
+        const res = await fetch(API + '/health');
+        const data = await res.json();
+        const badge = document.getElementById('health-badge');
+        badge.textContent = data.status.toUpperCase();
+        badge.className = 'badge ' + (data.status === 'ok' ? 'badge-ok' : 'badge-err');
+        document.getElementById('health-ts').textContent = new Date(data.timestamp).toLocaleTimeString();
+        addLog('GET /health → ' + data.status);
+      } catch (e) {
+        document.getElementById('health-badge').textContent = 'ERROR';
+        document.getElementById('health-badge').className = 'badge badge-err';
+        addLog('GET /health → ' + e.message, false);
+      }
+    }
+
+    async function fetchInfo() {
+      try {
+        const res = await fetch(API + '/info');
+        const data = await res.json();
+        document.getElementById('info-rows').innerHTML = `
+          <div class="info-row"><span>hostname</span><span>${data.hostname}</span></div>
+          <div class="info-row"><span>environment</span><span>${data.environment}</span></div>
+          <div class="info-row"><span>python</span><span>${data.python_version}</span></div>
+          <div class="info-row"><span>timestamp</span><span>${new Date(data.timestamp).toLocaleTimeString()}</span></div>
+        `;
+        addLog('GET /info → hostname: ' + data.hostname);
+      } catch (e) {
+        addLog('GET /info → ' + e.message, false);
+      }
+    }
+
+    async function calculate(op) {
+      const a = document.getElementById('num-a').value;
+      const b = document.getElementById('num-b').value;
+      const box = document.getElementById('calc-result');
+      try {
+        const res = await fetch(`${API}/${op}/${a}/${b}`);
+        const data = await res.json();
+        if (!res.ok) {
+          box.textContent = 'Ошибка: ' + (data.error || res.status);
+          addLog(`GET /${op}/${a}/${b} → ${data.error}`, false);
+        } else {
+          const sym = op === 'multiply' ? '×' : '÷';
+          box.textContent = `${a} ${sym} ${b} = ${data.result}`;
+          addLog(`GET /${op}/${a}/${b} → ${data.result}`);
+        }
+      } catch (e) {
+        box.textContent = 'Ошибка сети';
+        addLog(`GET /${op}/${a}/${b} → ` + e.message, false);
+      }
+    }
+
+    // initial load
+    fetchHealth();
+    fetchInfo();
+  </script>
+</body>
+</html>
